@@ -117,7 +117,8 @@ function chiefShell() {
                 this.teamOpen = false;
                 this.closePalette();
             };
-            this.shellElement.addEventListener('click', this.navigationClickHandler);
+            // Captured: the palette and the drawer stop clicks from bubbling up to the shell
+            this.shellElement.addEventListener('click', this.navigationClickHandler, true);
             if (this.shellElement.dataset.shellLayout === 'sidebar') {
                 this.sidebarCollapsed = storedSidebarCollapsed();
                 applySidebarCollapsed(this.sidebarCollapsed);
@@ -156,7 +157,7 @@ function chiefShell() {
         },
 
         destroy() {
-            this.shellElement?.removeEventListener('click', this.navigationClickHandler);
+            this.shellElement?.removeEventListener('click', this.navigationClickHandler, true);
             this.systemThemeQuery?.removeEventListener?.('change', this.systemThemeHandler);
             this.desktopMenuQuery?.removeEventListener?.('change', this.desktopMenuHandler);
             this.lockPageScroll(false);

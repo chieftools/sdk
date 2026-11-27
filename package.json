@@ -10,8 +10,14 @@
     },
     "exports": {
         "./clipboard": "./resources/js/clipboard.js",
-        "./confirm": "./resources/js/confirm.js",
-        "./dom": "./resources/js/dom.js",
+        "./confirm": {
+            "types": "./resources/js/confirm.d.ts",
+            "default": "./resources/js/confirm.js"
+        },
+        "./dom": {
+            "types": "./resources/js/dom.d.ts",
+            "default": "./resources/js/dom.js"
+        },
         "./livewire": "./resources/js/livewire.js",
         "./modal": "./resources/js/modal.js",
         "./sentry": "./resources/js/sentry.js",

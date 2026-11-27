@@ -15,6 +15,10 @@
         "./livewire": "./resources/js/livewire.js",
         "./modal": "./resources/js/modal.js",
         "./sentry": "./resources/js/sentry.js",
+        "./shell-data": {
+            "types": "./resources/js/shell-data.d.ts",
+            "default": "./resources/js/shell-data.js"
+        },
         "./tooltips": "./resources/js/tooltips.js",
         "./shell": "./resources/js/shell/index.js",
         "./tokens.css": "./resources/css/tokens.css",

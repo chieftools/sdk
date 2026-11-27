@@ -2,8 +2,10 @@
 
 namespace ChiefTools\SDK\UI\Shell;
 
+use RuntimeException;
 use ChiefTools\SDK\Chief;
 use Illuminate\Support\Arr;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Route;
@@ -97,7 +99,7 @@ final class ShellData implements Arrayable
         $fullwidthMenu    = $sidebarLayout || $minimalMenu || (bool)($data['fullwidthMenu'] ?? false);
 
         /** @var \Illuminate\Support\Collection<int, array<string, mixed>> $menuItems */
-        $menuItems = collect($data['menuItems'] ?? [])->values();
+        $menuItems = collect($data['menuItems'] ?? [])->map(self::resolveActive(...))->values();
         // Pinned items, such as settings, sit at the bottom of the sidebar and the drawer, apart from the work itself
         $mainMenuItems   = $menuItems->reject(static fn (array $item): bool => (bool)($item['pinned'] ?? false))->values();
         $pinnedMenuItems = $menuItems->filter(static fn (array $item): bool => (bool)($item['pinned'] ?? false))->values();
@@ -193,6 +195,42 @@ final class ShellData implements Arrayable
         );
     }
 
+    /** The shell the app defines in its `chief.shell.provider`, if it has one. */
+    public static function provided(?Request $request = null): ?self
+    {
+        $variables = self::providedVariables($request);
+
+        return $variables === null ? null : self::fromViewData($variables);
+    }
+
+    /**
+     * The variables the app's `chief.shell.provider` gives the shell, to pass to the Blade shell.
+     *
+     * @return array<string, mixed>
+     */
+    public static function providedViewData(?Request $request = null): array
+    {
+        return self::providedVariables($request) ?? [];
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function providedVariables(?Request $request): ?array
+    {
+        $provider = config('chief.shell.provider');
+
+        if (empty($provider)) {
+            return null;
+        }
+
+        $provider = app($provider);
+
+        if (!$provider instanceof ShellProvider) {
+            throw new RuntimeException('The `chief.shell.provider` must implement ' . ShellProvider::class . '.');
+        }
+
+        return $provider->shell($request ?? request());
+    }
+
     /**
      * The variables the Blade shell and its partials render from, by the names they use.
      *
@@ -243,6 +281,8 @@ final class ShellData implements Arrayable
     {
         return [
             'version' => self::VERSION,
+            // Where to fetch this again, such as after switching teams
+            'dataUrl' => Route::has('chief.shell.data') && config('chief.shell.provider') ? route('chief.shell.data', [], false) : null,
             'layout'  => [
                 'current'    => $this->sidebarLayout ? 'sidebar' : 'topbar',
                 'fullwidth'  => $this->fullwidthMenu,
@@ -293,6 +333,26 @@ final class ShellData implements Arrayable
                     : null,
             ],
         ];
+    }
+
+    /**
+     * Mark a menu item and its children active from their `match` patterns, unless they say whether they are active.
+     *
+     * @param array<string, mixed> $item
+     *
+     * @return array<string, mixed>
+     */
+    private static function resolveActive(array $item): array
+    {
+        if (!array_key_exists('active', $item) && !empty($item['match'])) {
+            $item['active'] = request()->is(...Arr::wrap($item['match']));
+        }
+
+        if (!empty($item['children']) && is_array($item['children'])) {
+            $item['children'] = array_map(self::resolveActive(...), $item['children']);
+        }
+
+        return $item;
     }
 
     private static function commandKey(?string $category, ?string $label): string

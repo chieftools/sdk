@@ -58,6 +58,9 @@ return [
 
         'command_palette_providers' => [],
 
+        // A `ChiefTools\SDK\UI\Shell\ShellProvider` defining the shell in PHP, which shells rendered in the browser need
+        'provider' => null,
+
     ],
 
     'teams' => true,

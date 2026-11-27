@@ -9,6 +9,8 @@ export interface ShellMenuItem {
     /** `Request::is()` patterns telling when the item is active, `*` matches anything. */
     match?: string | string[];
     pinned?: boolean;
+    /** The parent's label, for nested items in `palette.menu`. */
+    parent?: string | null;
     group?: string;
     badge?: string | number | null;
     badge_tone?: string;
@@ -86,8 +88,21 @@ export interface ShellData {
         visible: boolean;
         label: string | null;
         globalView: boolean;
-        current: {slug: string; name: string} | null;
+        current: {slug: string; name: string; avatarUrl: string; planUrl: string | null; manageUrl: string | null} | null;
+        /** The user's other teams; restricted teams link to where access can be requested. */
+        others: Array<{slug: string; name: string; avatarUrl: string; href: string | null; restricted: boolean}>;
+        globalUrl: string | null;
+        newUrl: string | null;
+        manageUrl: string | null;
     };
+    account: {
+        name: string;
+        email: string;
+        avatarUrl: string;
+        links: Array<{group: 'account' | 'developer' | 'support' | string; label: string; href: string; icon: string; target: string | null}>;
+        /** Sign out with a POST and the page's CSRF token. */
+        logoutUrl: string | null;
+    } | null;
     apps: {
         enabled: boolean;
         items: ShellApp[];

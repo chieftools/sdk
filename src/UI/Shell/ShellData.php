@@ -308,10 +308,15 @@ final class ShellData implements Arrayable
                 'label'      => $this->teamMenuLabel,
                 'globalView' => $this->inGlobalTeamView,
                 'current'    => $this->currentTeam === null ? null : [
-                    'slug' => $this->currentTeam->slug,
-                    'name' => $this->currentTeam->name,
+                    'slug'      => $this->currentTeam->slug,
+                    'name'      => $this->currentTeam->name,
+                    'avatarUrl' => $this->currentTeam->avatar_url,
+                    'planUrl'   => Route::has('team.chief.manage.plan') ? route('team.chief.manage.plan', [$this->currentTeam]) : null,
+                    'manageUrl' => Route::has('team.chief.manage.single') ? route('team.chief.manage.single', [$this->currentTeam]) : null,
                 ],
+                ...$this->teamMenu(),
             ],
+            'account' => $this->account(),
             'apps'    => [
                 'enabled' => (bool)config('chief.shell.app_switcher'),
                 'items'   => $this->apps->all(),
@@ -332,6 +337,89 @@ final class ShellData implements Arrayable
                     ? ($this->inGlobalTeamView ? Chief::GLOBAL_TEAM_HINT : $this->currentTeam?->slug)
                     : null,
             ],
+        ];
+    }
+
+    /**
+     * The other teams and team links of the team menu, as the Blade team menu shows them.
+     *
+     * @return array{others: list<array{slug: string, name: string, avatarUrl: string, href: string|null, restricted: bool}>, globalUrl: string|null, newUrl: string|null, manageUrl: string|null}
+     */
+    private function teamMenu(): array
+    {
+        $user = authenticated_user();
+
+        if ($user === null || !$this->showTeamMenu) {
+            return ['others' => [], 'globalUrl' => null, 'newUrl' => null, 'manageUrl' => null];
+        }
+
+        $canSwitch = Route::has('team.switch');
+
+        $others = $user->teams
+            ->reject(fn (\ChiefTools\SDK\Entities\Team $team): bool => $this->currentTeam !== null && $team->is($this->currentTeam))
+            ->map(static fn (\ChiefTools\SDK\Entities\Team $team): array => [
+                'slug'       => $team->slug,
+                'name'       => $team->name,
+                'avatarUrl'  => $team->avatar_url,
+                'href'       => $team->isAccessRestricted() ? $team->accessRestrictedUrl() : ($canSwitch ? route('team.switch', [$team]) : null),
+                'restricted' => $team->isAccessRestricted(),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'others'    => $others,
+            'globalUrl' => !$this->inGlobalTeamView && Route::has('team.switch.global') ? route('team.switch.global') : null,
+            'newUrl'    => Route::has('team.new') ? route('team.new') : null,
+            'manageUrl' => Route::has('team.chief.manage') ? route('team.chief.manage', [$this->currentTeam ?? $user->defaultOrFirstTeam()]) : null,
+        ];
+    }
+
+    /**
+     * Who is signed in and the links of the account menu, as the Blade account menu shows them.
+     *
+     * @return array{name: string, email: string, avatarUrl: string, links: list<array{group: string, label: string, href: string, icon: string, target: string|null}>, logoutUrl: string|null}|null
+     */
+    private function account(): ?array
+    {
+        $user = authenticated_user();
+
+        if ($user === null) {
+            return null;
+        }
+
+        $link = static fn (string $group, string $label, string $href, string $icon, ?string $target = null): array => compact('group', 'label', 'href', 'icon', 'target');
+
+        $links = [];
+
+        if (Route::has('account.profile')) {
+            $links[] = $link('account', 'Profile', route('account.profile'), 'fa-user-circle');
+        }
+
+        if (Route::has('account.preferences') && \ChiefTools\SDK\Entities\User::hasPreferences()) {
+            $links[] = $link('account', 'Preferences', route('account.preferences'), 'fa-cog');
+        }
+
+        if (($developer = chief_developer_documentation_link()) !== null) {
+            $links[] = $link('developer', $developer['label'], $developer['href'], $developer['icon'], $developer['target']);
+        }
+
+        $ref = config('chief.id') . '-menu-link';
+
+        $links[] = $link('support', 'Documentation', chief_docs_url($ref), 'fa-book', '_blank');
+        $links[] = $link('support', 'Roadmap', chief_roadmap_url($ref), 'fa-road', '_blank');
+        $links[] = $link('support', 'Changelog', chief_changelog_url($ref), 'fa-sparkles', '_blank');
+
+        if (Route::has('chief.contact')) {
+            $links[] = $link('support', 'Contact us', route('chief.contact'), 'fa-paper-plane', '_blank');
+        }
+
+        return [
+            'name'      => (string)$user,
+            'email'     => $user->email,
+            'avatarUrl' => $user->avatar_url,
+            'links'     => $links,
+            'logoutUrl' => Route::has('auth.logout') ? route('auth.logout') : null,
         ];
     }
 

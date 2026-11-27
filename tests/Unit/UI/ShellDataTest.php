@@ -58,7 +58,10 @@ test('the shell data gives browser shells the menu, tool, team, apps and palette
         ->and($data['tool'])->toMatchArray(['id' => 'deploychief', 'name' => 'Deploy Chief', 'href' => '/dashboard', 'color' => '#e67e22'])
         ->and(array_column($data['menu']['main'], 'text'))->toBe(['Apps'])
         ->and(array_column($data['menu']['pinned'], 'text'))->toBe(['Settings'])
-        ->and($data['team'])->toMatchArray(['visible' => true, 'label' => 'Current team', 'current' => ['slug' => 'current', 'name' => 'Current team']])
+        ->and($data['team'])->toMatchArray(['visible' => true, 'label' => 'Current team'])
+        ->and($data['team']['current'])->toMatchArray(['slug' => 'current', 'name' => 'Current team'])
+        ->and($data['account'])->toMatchArray(['name' => 'Alex', 'email' => 'alex@example.com'])
+        ->and(array_column($data['account']['links'], 'label'))->toContain('Documentation', 'Roadmap', 'Changelog')
         ->and($data['apps']['items'][0])->toMatchArray(['id' => 'certchief', 'href' => 'https://cert.chief.app/team/current', 'description' => 'Certificates'])
         // The menu already offers Apps, so the palette leaves out the duplicate command
         ->and(array_column($data['palette']['commands'], 'label'))->toBe(['Profile'])
@@ -110,6 +113,7 @@ test('marketing pages and guests get the minimal top bar without a team menu', f
     $data = ShellData::fromViewData(['minimalMenu' => true])->toArray();
 
     expect($data['layout'])->toMatchArray(['current' => 'topbar', 'minimal' => true, 'fullwidth' => true])
-        ->and($data['team'])->toMatchArray(['visible' => false, 'current' => null])
+        ->and($data['team'])->toMatchArray(['visible' => false, 'current' => null, 'others' => []])
+        ->and($data['account'])->toBeNull()
         ->and($data['palette']['searchUrl'])->toBeNull();
 });

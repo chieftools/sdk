@@ -20,11 +20,6 @@ Route::group(config('chief.routes.web-api'), function () use ($authenticationMid
         ->withoutMiddleware($authenticationMiddleware)
         ->name('chief.shell.theme');
 
-    Route::get('chief/ui/shell', Controllers\Shell\Data::class)
-        ->middleware('throttle:60,1')
-        ->allowsGlobalTeam()
-        ->name('chief.shell.data');
-
     Route::get('chief/ui/commands/search', Controllers\Shell\CommandsSearch::class)
         ->middleware('throttle:60,1')
         ->allowsGlobalTeam()

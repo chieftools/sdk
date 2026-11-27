@@ -9,18 +9,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Contracts\Support\Arrayable;
 
 /**
  * Everything the app shell shows: the tool, the menu, the team menu, the app switcher, the command palette and the
  * theme and layout choices.
  *
- * The Blade shell renders from this, and `toArray()` gives the same data to shells rendered in the browser (such as
- * a React single page app), so every shell shows the same thing without its own copy of these rules.
+ * The Blade shell renders from this. Single page apps render inside that same shell and tell it where they navigated
+ * (see `resources/js/shell/navigation.js`), so there is one shell for Blade, Livewire, Vue and React pages alike.
  *
- * Apps pass what they show through the variables of their `partial/menu.blade.php`:
+ * Apps pass what they show through the variables of their `partial/menu.blade.php`, or define them in a
+ * `ShellProvider`:
  *
- *  - `menuItems`: the menu, items with `href`, `text`, `icon`, `active` and optionally `pinned`, `group`, `children`, `badge`
+ *  - `menuItems`: the menu, items with `href`, `text`, `icon`, `active` (or `match` patterns) and optionally `pinned`, `group`, `children`, `badge`
  *  - `shellCommands`: extra command palette entries, see `Commands`
  *  - `shellCommandContext`: palette entries about the current page, `['label' => ..., 'commands' => [...]]`
  *  - `shellApps`: the app switcher entries, by default the apps from Account Chief
@@ -31,14 +31,9 @@ use Illuminate\Contracts\Support\Arrayable;
  *
  * @phpstan-type ShellApp array{id: mixed, name: mixed, short: mixed, icon: mixed, brandIcon: mixed, color: mixed, href: string, logoUrl: mixed, description: string, badge: mixed, target: mixed}
  * @phpstan-type ThemeCommand array{theme: 'light'|'dark'|'system', label: string|array<array-key, mixed>, icon: string, description: string|array<array-key, mixed>}
- *
- * @implements \Illuminate\Contracts\Support\Arrayable<string, mixed>
  */
-final class ShellData implements Arrayable
+final class ShellData
 {
-    /** Bumped when `toArray()` changes in a way shells rendered in the browser must know about. */
-    public const int VERSION = 1;
-
     /**
      * @param \Illuminate\Support\Collection<int, array<string, mixed>>                    $menuItems
      * @param \Illuminate\Support\Collection<int, array<string, mixed>>                    $mainMenuItems
@@ -79,7 +74,6 @@ final class ShellData implements Arrayable
         public readonly ?array $layoutCommand,
         public readonly ?string $commandPaletteSearchUrl,
         public readonly ?string $themeUpdateUrl,
-        public readonly ?string $layoutUpdateUrl,
     ) {}
 
     /**
@@ -189,18 +183,7 @@ final class ShellData implements Arrayable
             themeUpdateUrl: Route::has('chief.shell.theme')
                 ? route('chief.shell.theme', ['theme' => '__theme__'], false)
                 : null,
-            layoutUpdateUrl: $layoutSwitchable
-                ? route('account.preferences.toggle', [], false)
-                : null,
         );
-    }
-
-    /** The shell the app defines in its `chief.shell.provider`, if it has one. */
-    public static function provided(?Request $request = null): ?self
-    {
-        $variables = self::providedVariables($request);
-
-        return $variables === null ? null : self::fromViewData($variables);
     }
 
     /**
@@ -266,160 +249,6 @@ final class ShellData implements Arrayable
             'layoutCommand'           => $this->layoutCommand,
             'commandPaletteSearchUrl' => $this->commandPaletteSearchUrl,
             'themeUpdateUrl'          => $this->themeUpdateUrl,
-        ];
-    }
-
-    /**
-     * The shell as plain data, for shells rendered in the browser.
-     *
-     * Menu items keep the keys the app gave them; their `active` flag is how the page was when it was served, so a
-     * single page app works out the active item itself as it navigates.
-     *
-     * @return array<string, mixed>
-     */
-    public function toArray(): array
-    {
-        return [
-            'version' => self::VERSION,
-            // Where to fetch this again, such as after switching teams
-            'dataUrl' => Route::has('chief.shell.data') && config('chief.shell.provider') ? route('chief.shell.data', [], false) : null,
-            'layout'  => [
-                'current'    => $this->sidebarLayout ? 'sidebar' : 'topbar',
-                'fullwidth'  => $this->fullwidthMenu,
-                'minimal'    => $this->minimalMenu,
-                'switchable' => $this->layoutSwitchable,
-                'updateUrl'  => $this->layoutUpdateUrl,
-                'preference' => $this->layoutSwitchable ? Chief::SIDEBAR_LAYOUT_PREFERENCE : null,
-            ],
-            'theme'   => [
-                'preference' => $this->themePreference,
-                'current'    => $this->theme,
-                'selectable' => (bool)config('chief.shell.theme_selector'),
-                'updateUrl'  => $this->themeUpdateUrl,
-            ],
-            'tool'    => [...$this->tool, 'logo' => $this->toolLogoUrl],
-            'menu'    => [
-                'main'      => $this->mainMenuItems->all(),
-                'pinned'    => $this->pinnedMenuItems->all(),
-                'attention' => $this->menuAttention->all(),
-            ],
-            'team'    => [
-                'visible'    => $this->showTeamMenu,
-                'label'      => $this->teamMenuLabel,
-                'globalView' => $this->inGlobalTeamView,
-                'current'    => $this->currentTeam === null ? null : [
-                    'slug'      => $this->currentTeam->slug,
-                    'name'      => $this->currentTeam->name,
-                    'avatarUrl' => $this->currentTeam->avatar_url,
-                    'planUrl'   => Route::has('team.chief.manage.plan') ? route('team.chief.manage.plan', [$this->currentTeam]) : null,
-                    'manageUrl' => Route::has('team.chief.manage.single') ? route('team.chief.manage.single', [$this->currentTeam]) : null,
-                ],
-                ...$this->teamMenu(),
-            ],
-            'account' => $this->account(),
-            'apps'    => [
-                'enabled' => (bool)config('chief.shell.app_switcher'),
-                'items'   => $this->apps->all(),
-                'allUrl'  => $this->allAppsUrl,
-            ],
-            'palette' => [
-                'enabled'   => (bool)config('chief.shell.command_palette'),
-                'menu'      => $this->commandMenuItems->all(),
-                'commands'  => $this->commands->all(),
-                'context'   => [
-                    'label'    => $this->commandContextLabel,
-                    'commands' => $this->contextCommands->all(),
-                ],
-                'theme'     => $this->themeCommands->all(),
-                'layout'    => $this->layoutCommand,
-                'searchUrl' => $this->commandPaletteSearchUrl,
-                'teamSlug'  => $this->commandPaletteSearchUrl && $this->showTeamMenu
-                    ? ($this->inGlobalTeamView ? Chief::GLOBAL_TEAM_HINT : $this->currentTeam?->slug)
-                    : null,
-            ],
-        ];
-    }
-
-    /**
-     * The other teams and team links of the team menu, as the Blade team menu shows them.
-     *
-     * @return array{others: list<array{slug: string, name: string, avatarUrl: string, href: string|null, restricted: bool}>, globalUrl: string|null, newUrl: string|null, manageUrl: string|null}
-     */
-    private function teamMenu(): array
-    {
-        $user = authenticated_user();
-
-        if ($user === null || !$this->showTeamMenu) {
-            return ['others' => [], 'globalUrl' => null, 'newUrl' => null, 'manageUrl' => null];
-        }
-
-        $canSwitch = Route::has('team.switch');
-
-        $others = $user->teams
-            ->reject(fn (\ChiefTools\SDK\Entities\Team $team): bool => $this->currentTeam !== null && $team->is($this->currentTeam))
-            ->map(static fn (\ChiefTools\SDK\Entities\Team $team): array => [
-                'slug'       => $team->slug,
-                'name'       => $team->name,
-                'avatarUrl'  => $team->avatar_url,
-                'href'       => $team->isAccessRestricted() ? $team->accessRestrictedUrl() : ($canSwitch ? route('team.switch', [$team]) : null),
-                'restricted' => $team->isAccessRestricted(),
-            ])
-            ->values()
-            ->all();
-
-        return [
-            'others'    => $others,
-            'globalUrl' => !$this->inGlobalTeamView && Route::has('team.switch.global') ? route('team.switch.global') : null,
-            'newUrl'    => Route::has('team.new') ? route('team.new') : null,
-            'manageUrl' => Route::has('team.chief.manage') ? route('team.chief.manage', [$this->currentTeam ?? $user->defaultOrFirstTeam()]) : null,
-        ];
-    }
-
-    /**
-     * Who is signed in and the links of the account menu, as the Blade account menu shows them.
-     *
-     * @return array{name: string, email: string, avatarUrl: string, links: list<array{group: string, label: string, href: string, icon: string, target: string|null}>, logoutUrl: string|null}|null
-     */
-    private function account(): ?array
-    {
-        $user = authenticated_user();
-
-        if ($user === null) {
-            return null;
-        }
-
-        $link = static fn (string $group, string $label, string $href, string $icon, ?string $target = null): array => compact('group', 'label', 'href', 'icon', 'target');
-
-        $links = [];
-
-        if (Route::has('account.profile')) {
-            $links[] = $link('account', 'Profile', route('account.profile'), 'fa-user-circle');
-        }
-
-        if (Route::has('account.preferences') && \ChiefTools\SDK\Entities\User::hasPreferences()) {
-            $links[] = $link('account', 'Preferences', route('account.preferences'), 'fa-cog');
-        }
-
-        if (($developer = chief_developer_documentation_link()) !== null) {
-            $links[] = $link('developer', $developer['label'], $developer['href'], $developer['icon'], $developer['target']);
-        }
-
-        $ref = config('chief.id') . '-menu-link';
-
-        $links[] = $link('support', 'Documentation', chief_docs_url($ref), 'fa-book', '_blank');
-        $links[] = $link('support', 'Roadmap', chief_roadmap_url($ref), 'fa-road', '_blank');
-        $links[] = $link('support', 'Changelog', chief_changelog_url($ref), 'fa-sparkles', '_blank');
-
-        if (Route::has('chief.contact')) {
-            $links[] = $link('support', 'Contact us', route('chief.contact'), 'fa-paper-plane', '_blank');
-        }
-
-        return [
-            'name'      => (string)$user,
-            'email'     => $user->email,
-            'avatarUrl' => $user->avatar_url,
-            'links'     => $links,
-            'logoutUrl' => Route::has('auth.logout') ? route('auth.logout') : null,
         ];
     }
 

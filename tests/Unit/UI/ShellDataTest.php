@@ -29,14 +29,14 @@ function signInWithTeam(): void
     ]));
 }
 
-test('the shell data gives browser shells the menu, tool, team, apps and palette', function () {
+test('the shell data works out the menu, tool, team, apps and palette', function () {
     signInWithTeam();
 
     $data = ShellData::fromViewData([
         'logoRedirect'        => '/dashboard',
         'shellTool'           => ['name' => 'Deploy Chief'],
         'menuItems'           => [
-            ['href' => '/apps', 'icon' => 'fad fa-satellite', 'text' => 'Apps', 'active' => true, 'vue-href' => '{"name": "apps"}'],
+            ['href' => '/apps', 'icon' => 'fad fa-satellite', 'text' => 'Apps', 'active' => true],
             ['href' => '/settings', 'icon' => 'fad fa-sliders', 'text' => 'Settings', 'pinned' => true],
         ],
         'shellApps'           => [
@@ -50,27 +50,21 @@ test('the shell data gives browser shells the menu, tool, team, apps and palette
             'label'    => 'My app',
             'commands' => [['label' => 'Deploy', 'href' => '/apps/1/deploy']],
         ],
-    ])->toArray();
+    ]);
 
-    expect($data['version'])->toBe(ShellData::VERSION)
-        ->and($data['layout'])->toMatchArray(['current' => 'topbar', 'switchable' => false, 'minimal' => false])
-        ->and($data['theme'])->toMatchArray(['preference' => 'system', 'current' => 'light'])
-        ->and($data['tool'])->toMatchArray(['id' => 'deploychief', 'name' => 'Deploy Chief', 'href' => '/dashboard', 'color' => '#e67e22'])
-        ->and(array_column($data['menu']['main'], 'text'))->toBe(['Apps'])
-        ->and(array_column($data['menu']['pinned'], 'text'))->toBe(['Settings'])
-        ->and($data['team'])->toMatchArray(['visible' => true, 'label' => 'Current team'])
-        ->and($data['team']['current'])->toMatchArray(['slug' => 'current', 'name' => 'Current team'])
-        ->and($data['account'])->toMatchArray(['name' => 'Alex', 'email' => 'alex@example.com'])
-        ->and(array_column($data['account']['links'], 'label'))->toContain('Documentation', 'Roadmap', 'Changelog')
-        ->and($data['apps']['items'][0])->toMatchArray(['id' => 'certchief', 'href' => 'https://cert.chief.app/team/current', 'description' => 'Certificates'])
+    expect($data->sidebarLayout)->toBeFalse()
+        ->and($data->theme)->toBe('light')
+        ->and($data->tool)->toMatchArray(['id' => 'deploychief', 'name' => 'Deploy Chief', 'href' => '/dashboard', 'color' => '#e67e22'])
+        ->and($data->mainMenuItems->pluck('text')->all())->toBe(['Apps'])
+        ->and($data->pinnedMenuItems->pluck('text')->all())->toBe(['Settings'])
+        ->and($data->showTeamMenu)->toBeTrue()
+        ->and($data->teamMenuLabel)->toBe('Current team')
+        ->and($data->apps->first())->toMatchArray(['id' => 'certchief', 'href' => 'https://cert.chief.app/team/current', 'description' => 'Certificates'])
         // The menu already offers Apps, so the palette leaves out the duplicate command
-        ->and(array_column($data['palette']['commands'], 'label'))->toBe(['Profile'])
-        ->and($data['palette']['context']['label'])->toBe('My app')
-        ->and(array_column($data['palette']['context']['commands'], 'label'))->toBe(['Deploy'])
-        ->and(array_column($data['palette']['theme'], 'theme'))->toBe(['light', 'dark', 'system'])
-        ->and($data['palette']['layout'])->toBeNull();
-
-    expect(json_encode($data, JSON_THROW_ON_ERROR))->toBeString();
+        ->and($data->commands->pluck('label')->all())->toBe(['Profile'])
+        ->and($data->commandContextLabel)->toBe('My app')
+        ->and($data->contextCommands->pluck('label')->all())->toBe(['Deploy'])
+        ->and($data->viewData())->toHaveKeys(['tool', 'mainMenuItems', 'pinnedMenuItems', 'commands', 'apps', 'theme']);
 });
 
 test('the shell data puts nested menu items in the palette under their parent', function () {
@@ -88,10 +82,10 @@ test('the shell data puts nested menu items in the palette under their parent', 
                 ],
             ],
         ],
-    ])->toArray();
+    ]);
 
-    expect($data['palette']['menu'])->toHaveCount(2)
-        ->and($data['palette']['menu'][1])->toMatchArray(['text' => 'CPU', 'parent' => 'Metrics', 'icon' => 'fad fa-chart-line']);
+    expect($data->commandMenuItems)->toHaveCount(2)
+        ->and($data->commandMenuItems[1])->toMatchArray(['text' => 'CPU', 'parent' => 'Metrics', 'icon' => 'fad fa-chart-line']);
 });
 
 test('the shell data marks menu items that need attention', function () {
@@ -102,18 +96,18 @@ test('the shell data marks menu items that need attention', function () {
             ['href' => '/alerts', 'text' => 'Alerts', 'badge' => 3, 'badge_tone' => 'danger'],
             ['href' => '/servers', 'text' => 'Servers', 'badge' => 12],
         ],
-    ])->toArray();
+    ]);
 
-    expect($data['menu']['attention'])->toBe(['Alerts: 3']);
+    expect($data->menuAttention->all())->toBe(['Alerts: 3']);
 });
 
-test('marketing pages and guests get the minimal top bar without a team menu', function () {
+test('marketing pages get the minimal full width top bar', function () {
     config(['chief.shell.layout' => 'sidebar']);
 
-    $data = ShellData::fromViewData(['minimalMenu' => true])->toArray();
+    $data = ShellData::fromViewData(['minimalMenu' => true]);
 
-    expect($data['layout'])->toMatchArray(['current' => 'topbar', 'minimal' => true, 'fullwidth' => true])
-        ->and($data['team'])->toMatchArray(['visible' => false, 'current' => null, 'others' => []])
-        ->and($data['account'])->toBeNull()
-        ->and($data['palette']['searchUrl'])->toBeNull();
+    expect($data->sidebarLayout)->toBeFalse()
+        ->and($data->minimalMenu)->toBeTrue()
+        ->and($data->fullwidthMenu)->toBeTrue()
+        ->and($data->commandPaletteSearchUrl)->toBeNull();
 });

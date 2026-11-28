@@ -12,7 +12,7 @@ if (window.SENTRY !== undefined && window.SENTRY !== null && window.SENTRY.DSN) 
         showName: !isAuthenticated,
         showEmail: !isAuthenticated,
         autoInject: false,
-        colorScheme: 'light',
+        colorScheme: document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
         showBranding: false,
         useSentryUser: {
             name: 'name',

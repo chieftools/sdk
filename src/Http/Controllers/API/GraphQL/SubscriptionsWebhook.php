@@ -19,8 +19,10 @@ class SubscriptionsWebhook
     {
         $secret = config('chief.graphql.subscriptions.webhook_secret');
 
-        if ($secret !== null && $request->input('secret') !== $secret) {
-            abort(401);
+        if ($secret !== null) {
+            $providedSecret = $request->input('secret');
+
+            abort_if(!is_string($providedSecret) || !hash_equals((string)$secret, $providedSecret), 401);
         }
 
         return $this->broadcastManager->hook($request);

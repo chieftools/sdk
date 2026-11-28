@@ -77,13 +77,13 @@
 
     @if($children->isEmpty())
         <a href="{{ $item['href'] ?? '#' }}"
-           @class($rowClasses($active))
+           @class($rowClasses($active)){!! ChiefTools\SDK\UI\Shell\MenuItemAttributes::link($item, $rowClasses) !!}
            @if($active) aria-current="page" @endif
            {!! $itemAttributes($item) !!}
            {!! $railLabel($label) !!}
            @if($touch) x-on:click="menuOpen = false" @endif>
             @if(!empty($item['icon']))
-                <i @class($iconClasses($item['icon'], $active))></i>
+                <i @class($iconClasses($item['icon'], $active)){!! ChiefTools\SDK\UI\Shell\MenuItemAttributes::swap($item, static fn (bool $on): array => $iconClasses($item['icon'], $on)) !!}></i>
             @endif
             <span @class(['min-w-0 flex-1 truncate', $railHidden => !$touch])>{{ $label }}</span>
             <span @class(['contents', $railHidden => !$touch])>@include('chief::partial.shell.nav-badge', ['item' => $item])</span>
@@ -140,12 +140,12 @@
                 @foreach($children as $child)
                     @php($childIsActive = (bool)($child['active'] ?? false))
                     <a href="{{ $child['href'] ?? '#' }}"
-                       @class($rowClasses($childIsActive, child: true))
+                       @class($rowClasses($childIsActive, child: true)){!! ChiefTools\SDK\UI\Shell\MenuItemAttributes::link($child, static fn (bool $on): array => $rowClasses($on, child: true)) !!}
                        @if($childIsActive) aria-current="page" @endif
                        {!! $itemAttributes($child) !!}
                        @if($touch) x-on:click="menuOpen = false" @endif>
                         @if(!empty($child['icon']))
-                            <i @class($iconClasses($child['icon'], $childIsActive))></i>
+                            <i @class($iconClasses($child['icon'], $childIsActive)){!! ChiefTools\SDK\UI\Shell\MenuItemAttributes::swap($child, static fn (bool $on): array => $iconClasses($child['icon'], $on)) !!}></i>
                         @endif
                         <span class="min-w-0 flex-1 truncate">{{ $child['text'] ?? $child['label'] ?? '' }}</span>
                         @include('chief::partial.shell.nav-badge', ['item' => $child])

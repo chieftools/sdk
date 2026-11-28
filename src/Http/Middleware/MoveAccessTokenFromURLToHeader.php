@@ -15,9 +15,10 @@ class MoveAccessTokenFromURLToHeader
 {
     public function handle(Request $request, Closure $next, string $key = 'access_token'): mixed
     {
-        $token = $request->filled($key) ? $request->input($key) : null;
+        $token = $request->input($key);
 
-        if ($token !== null && empty($request->header('Authorization'))) {
+        // Only a plain string is a token, an array (`?access_token[]=`) must never end up in the header
+        if (is_string($token) && trim($token) !== '' && empty($request->header('Authorization'))) {
             $request->headers->set('Authorization', "Bearer {$token}");
         }
 

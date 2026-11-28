@@ -96,11 +96,14 @@ export default function chiefSdk() {
 
     return {
         name: '@chieftools/sdk:vite',
-        config(_, env) {
+        config(config) {
+            // Only for apps that load the SDK's clipboard helper (and so have `clipboard` installed)
+            const root = config.root ?? process.cwd();
+
             return {
                 optimizeDeps: {
                     exclude: ['@chieftools/sdk'],
-                    include: ['clipboard'],
+                    include: existsSync(resolve(root, 'node_modules/clipboard')) ? ['clipboard'] : [],
                 },
             };
         },

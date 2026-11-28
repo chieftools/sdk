@@ -5,18 +5,28 @@
     "type": "module",
     "scripts": {
         "build:graphiql": "vite build --config resources/js/graphiql/vite.config.js",
-        "prettier": "prettier --write 'resources/{css,js}/{**/*,*}.{js,vue,css,less,scss,gql,graphql}'",
-        "prettier:ci": "prettier --check 'resources/{css,js}/{**/*,*}.{js,vue,css,less,scss,gql,graphql}'"
+        "prettier": "prettier --write 'resources/{css,js}/{**/*,*}.{js,ts,vue,css,less,scss,gql,graphql}'",
+        "prettier:ci": "prettier --check 'resources/{css,js}/{**/*,*}.{js,ts,vue,css,less,scss,gql,graphql}'"
     },
     "exports": {
         "./clipboard": "./resources/js/clipboard.js",
-        "./confirm": "./resources/js/confirm.js",
-        "./dom": "./resources/js/dom.js",
+        "./confirm": {
+            "types": "./resources/js/confirm.d.ts",
+            "default": "./resources/js/confirm.js"
+        },
+        "./dom": {
+            "types": "./resources/js/dom.d.ts",
+            "default": "./resources/js/dom.js"
+        },
         "./livewire": "./resources/js/livewire.js",
         "./modal": "./resources/js/modal.js",
         "./sentry": "./resources/js/sentry.js",
         "./tooltips": "./resources/js/tooltips.js",
         "./shell": "./resources/js/shell/index.js",
+        "./shell-navigation": {
+            "types": "./resources/js/shell/navigation.d.ts",
+            "default": "./resources/js/shell/navigation.js"
+        },
         "./tokens.css": "./resources/css/tokens.css",
         "./vite": "./resources/js/vite.js"
     },

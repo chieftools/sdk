@@ -1,3 +1,5 @@
+import {isNavigationClick, listenForNavigation, requestNavigation} from './navigation.js';
+
 let registrationBridgeRegistered = false;
 const registeredAlpineInstances = new WeakSet();
 const shellMenuCenteredClasses = ['md:absolute', 'md:inset-y-0', 'md:left-1/2', 'md:w-max', 'md:-translate-x-1/2', 'md:flex-none', 'md:justify-center-safe'];
@@ -100,6 +102,23 @@ function chiefShell() {
 
         init() {
             this.shellElement = this.$el;
+            // A single page app inside the shell can take over its links, see `navigation.js`
+            listenForNavigation();
+            this.navigationClickHandler = event => {
+                const link = event.target.closest?.('a[href]');
+
+                if (!link || !isNavigationClick(event, link) || !requestNavigation(link.href)) {
+                    return;
+                }
+
+                event.preventDefault();
+                this.menuOpen = false;
+                this.accountOpen = false;
+                this.teamOpen = false;
+                this.closePalette();
+            };
+            // Captured: the palette and the drawer stop clicks from bubbling up to the shell
+            this.shellElement.addEventListener('click', this.navigationClickHandler, true);
             if (this.shellElement.dataset.shellLayout === 'sidebar') {
                 this.sidebarCollapsed = storedSidebarCollapsed();
                 applySidebarCollapsed(this.sidebarCollapsed);
@@ -138,6 +157,7 @@ function chiefShell() {
         },
 
         destroy() {
+            this.shellElement?.removeEventListener('click', this.navigationClickHandler, true);
             this.systemThemeQuery?.removeEventListener?.('change', this.systemThemeHandler);
             this.desktopMenuQuery?.removeEventListener?.('change', this.desktopMenuHandler);
             this.lockPageScroll(false);

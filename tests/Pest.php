@@ -83,3 +83,26 @@ function resolveWebhookHostsTo(string ...$addresses): void
         new ChiefTools\SDK\Webhook\Outbound\Security\UrlGuard(static fn (string $host): array => $addresses === [] ? ['93.184.215.14'] : $addresses),
     );
 }
+
+/**
+ * Boots Lighthouse with a schema of `tests/Fixtures/GraphQL`, like `payloads.graphql`, for tests that execute GraphQL.
+ * Lighthouse is not one of the package providers of the test case, so other tests run without a schema.
+ */
+function useLighthouseSchema(string $fixture): void
+{
+    config([
+        'lighthouse.schema_path'         => __DIR__ . '/Fixtures/GraphQL/' . $fixture,
+        'lighthouse.schema_cache.enable' => false,
+    ]);
+
+    // The providers package discovery registers in apps
+    foreach ([
+        Nuwave\Lighthouse\LighthouseServiceProvider::class,
+        Nuwave\Lighthouse\Auth\AuthServiceProvider::class,
+        Nuwave\Lighthouse\Pagination\PaginationServiceProvider::class,
+        Nuwave\Lighthouse\Validation\ValidationServiceProvider::class,
+        Nuwave\Lighthouse\OrderBy\OrderByServiceProvider::class,
+    ] as $provider) {
+        app()->register($provider);
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace ChiefTools\SDK\Webhook\Outbound;
 
+use Closure;
 use stdClass;
 use Throwable;
 use JsonSerializable;
@@ -21,7 +22,9 @@ use ChiefTools\SDK\Webhook\Outbound\Enums\RecordResult;
 use ChiefTools\SDK\Webhook\Outbound\Enums\DeliveryStatus;
 use ChiefTools\SDK\Webhook\Outbound\Enums\EndpointStatus;
 use Illuminate\Database\UniqueConstraintViolationException;
+use ChiefTools\SDK\Webhook\Outbound\GraphQL\PayloadRenderer;
 use ChiefTools\SDK\Webhook\Outbound\Contracts\WebhookEventType;
+use ChiefTools\SDK\Webhook\Outbound\Contracts\GraphQLWebhookEventType;
 
 /**
  * Sends the app's events to the endpoints its teams subscribed, the entry point for apps.
@@ -63,14 +66,80 @@ class Webhooks
             return;
         }
 
-        $teamId = $team instanceof Team ? $team->getKey() : $team;
-
         // The event happened now, even when the transaction commits later
-        $occurredAt ??= now();
-        $snapshot     = self::snapshot($object, $data);
+        $this->storeAfterCommit($team instanceof Team ? $team->getKey() : $team, $type, self::snapshot($object, $data), $occurredAt ?? now(), $id);
+    }
 
-        // Recorded once the caller's work commits, which is done by then: a failure here is reported, not thrown at the
-        // caller's commit as if that work had failed
+    /**
+     * Sends an event whose payload `data` is built with GraphQL to the team's endpoints that subscribed to it, once the
+     * current transaction commits, like `dispatch()`. Does nothing without such an endpoint, so the payload is only
+     * built when someone receives it.
+     *
+     * The `data` is the result of the event's fragment with the root as the object of its payload type, resolved right
+     * away as the team so the payload shows the state at the time of the call. A payload that cannot be built is
+     * reported and not sent, it is not thrown at the caller: validate the fragments in a test or with
+     * `chief:webhooks:validate-documents`.
+     *
+     * @param mixed                        $root       the payload type's object, like `['domain' => $domain, 'certificate' => $certificate]`
+     * @param string|null                  $id         the ULID of the app's own record of the event
+     * @param \Carbon\CarbonInterface|null $occurredAt when it happened, now by default
+     *
+     * @throws \InvalidArgumentException when the ID is not a ULID
+     */
+    public function dispatchGraphQL(Team $team, GraphQLWebhookEventType $type, mixed $root, ?string $id = null, ?CarbonInterface $occurredAt = null): void
+    {
+        $id = self::normalizeId($id);
+
+        if (!$this->hasSubscribers($team, $type)) {
+            return;
+        }
+
+        $occurredAt ??= now();
+
+        try {
+            $snapshot = self::dataSnapshot(app(PayloadRenderer::class)->renderEvent($team, $type, $root));
+        } catch (Throwable $e) {
+            report($e);
+
+            return;
+        }
+
+        $this->storeAfterCommit($team->getKey(), $type, $snapshot, $occurredAt, $id);
+    }
+
+    /**
+     * Stores an event whose payload `data` is built with GraphQL as part of the caller's transaction, like `record()`,
+     * the payload is only built when an endpoint receives the event. A payload that cannot be built is thrown, so the
+     * caller's transaction rolls back.
+     *
+     * @param mixed                        $root       the payload type's object
+     * @param string|null                  $id         the ULID of the app's own record of the event, an ID that was stored before is not stored again
+     * @param \Carbon\CarbonInterface|null $occurredAt when it happened, now by default
+     *
+     * @throws \InvalidArgumentException                                           when the ID is not a ULID
+     * @throws \ChiefTools\SDK\Webhook\Outbound\Exceptions\WebhookPayloadException when the payload could not be built
+     * @throws \Throwable                                                          when the event could not be stored
+     */
+    public function recordGraphQL(Team $team, GraphQLWebhookEventType $type, mixed $root, ?string $id = null, ?CarbonInterface $occurredAt = null): RecordResult
+    {
+        $id = self::normalizeId($id);
+
+        if (!WebhookConfig::enabled()) {
+            return RecordResult::NO_SUBSCRIBERS;
+        }
+
+        return $this->store(
+            $team->getKey(),
+            $type,
+            static fn (): stdClass => self::dataSnapshot(app(PayloadRenderer::class)->renderEvent($team, $type, $root)),
+            $occurredAt ?? now(),
+            $id,
+        );
+    }
+
+    /** Stores the event once the caller's work commits, a failure is reported instead of thrown at the caller's commit. */
+    private function storeAfterCommit(int $teamId, WebhookEventType $type, stdClass $snapshot, CarbonInterface $occurredAt, ?string $id): void
+    {
         self::connection()->afterCommit(function () use ($teamId, $type, $snapshot, $occurredAt, $id) {
             try {
                 $this->store($teamId, $type, $snapshot, $occurredAt, $id);
@@ -116,7 +185,8 @@ class Webhooks
      * current transaction commits. The endpoints are read from the database, not the cached subscriptions, so the
      * transaction decides with what it sees itself.
      */
-    private function store(int $teamId, WebhookEventType $type, stdClass $snapshot, CarbonInterface $occurredAt, ?string $id): RecordResult
+    /** @param \stdClass|\Closure(): \stdClass $snapshot the payload's `data`, or what builds it once an endpoint receives the event */
+    private function store(int $teamId, WebhookEventType $type, stdClass|Closure $snapshot, CarbonInterface $occurredAt, ?string $id): RecordResult
     {
         if ($id !== null && Event::query()->whereKey($id)->exists()) {
             return RecordResult::ALREADY_RECORDED;
@@ -130,6 +200,10 @@ class Webhooks
 
         if ($endpoints->isEmpty()) {
             return RecordResult::NO_SUBSCRIBERS;
+        }
+
+        if ($snapshot instanceof Closure) {
+            $snapshot = $snapshot();
         }
 
         // Every delivery exists before any is queued, so a queue that fails halfway loses none of them. Inside the
@@ -178,6 +252,22 @@ class Webhooks
     public function sendTo(Endpoint $endpoint, WebhookEventType $type, array|JsonSerializable $object, array $data = []): Delivery
     {
         return $this->deliver($this->recordEvent($endpoint->team_id, $type, self::snapshot($object, $data), now()), $endpoint);
+    }
+
+    /**
+     * Sends an event whose payload `data` is the result of a GraphQL fragment to one endpoint whether or not it
+     * subscribed, for test events of apps whose payloads are built with GraphQL.
+     *
+     * @throws \ChiefTools\SDK\Webhook\Outbound\Exceptions\WebhookPayloadException when the payload could not be built
+     */
+    public function sendGraphQLTo(Endpoint $endpoint, WebhookEventType $type, string $payloadType, string $document, mixed $root): Delivery
+    {
+        /** @var \ChiefTools\SDK\Entities\Team $team */
+        $team = $endpoint->team()->firstOrFail();
+
+        $data = app(PayloadRenderer::class)->render($team, $payloadType, $document, $root);
+
+        return $this->deliver($this->recordEvent($endpoint->team_id, $type, self::dataSnapshot($data), now()), $endpoint);
     }
 
     /** Creates a delivery of the event to the endpoint and queues its first attempt. */
@@ -300,6 +390,16 @@ class Webhooks
     private static function snapshot(array|JsonSerializable $object, array $data): stdClass
     {
         return json_decode(json_encode(['object' => $object] + $data, JSON_THROW_ON_ERROR), false, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * A payload's `data` built by the app, as plain JSON values decoded to objects like `snapshot()`.
+     *
+     * @param array<string, mixed> $data
+     */
+    private static function dataSnapshot(array $data): stdClass
+    {
+        return json_decode(json_encode((object)$data, JSON_THROW_ON_ERROR), false, flags: JSON_THROW_ON_ERROR);
     }
 
     /** @throws \InvalidArgumentException when the ID is not a ULID */

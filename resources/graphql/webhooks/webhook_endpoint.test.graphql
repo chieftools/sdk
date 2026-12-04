@@ -1,0 +1,8 @@
+# The `data` of the test event in apps whose webhook payloads are built with GraphQL (`chief.webhooks.payloads`)
+fragment WebhookTestEvent on WebhookTestEvent {
+    endpoint {
+        id
+        url
+        description
+    }
+}

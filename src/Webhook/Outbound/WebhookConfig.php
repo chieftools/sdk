@@ -43,6 +43,34 @@ final class WebhookConfig
         return $enum;
     }
 
+    /**
+     * The token scope prefix of the webhooks GraphQL API, reading needs `{scope}:read` and changes `{scope}:write`.
+     * Defaults to `{chief.id}:webhooks`, like `serverchief:webhooks`.
+     */
+    public static function scope(): string
+    {
+        $scope = config('chief.webhooks.scope');
+
+        return is_string($scope) && $scope !== '' ? $scope : config('chief.id') . ':webhooks';
+    }
+
+    /**
+     * How payloads are built: `object` puts the API resource the app passes in `data.object` (apps with a REST API),
+     * `graphql` makes `data` the result of a GraphQL fragment (apps with a GraphQL API), the test event's too.
+     *
+     * @return 'object'|'graphql'
+     */
+    public static function payloads(): string
+    {
+        return config('chief.webhooks.payloads') === 'graphql' ? 'graphql' : 'object';
+    }
+
+    /** Whether payloads are built with GraphQL, see `payloads()`. */
+    public static function graphqlPayloads(): bool
+    {
+        return self::payloads() === 'graphql';
+    }
+
     public static function queue(): ?string
     {
         $queue = config('chief.webhooks.queue');

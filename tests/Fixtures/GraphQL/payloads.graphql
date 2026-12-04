@@ -1,0 +1,19 @@
+#import ../../../routes/graphql/schema-without-subscriptions.graphql
+
+"A lantern of the fixture app."
+type Lantern {
+    id: ID!
+    color: String!
+
+    "The name of the team the payload is built as."
+    team: String @field(resolver: "Tests\\Fixtures\\Webhooks\\AuthenticatedTeamName")
+
+    "Throws, to check a failing field fails the payload."
+    broken: String @field(resolver: "Tests\\Fixtures\\Webhooks\\BrokenField")
+}
+
+"The data of the lantern.lit webhook event."
+type LanternLitWebhookEvent {
+    lantern: Lantern!
+    litBy: String
+}

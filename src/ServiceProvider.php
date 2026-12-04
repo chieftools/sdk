@@ -145,6 +145,7 @@ class ServiceProvider extends IlluminateServiceProvider
             Commands\GraphQL\BroadcastPong::class,
             WebhookCommands\PruneWebhooks::class,
             WebhookCommands\DispatchDueDeliveries::class,
+            WebhookCommands\ValidatePayloadDocuments::class,
         ]);
 
         if (WebhookConfig::enabled()) {

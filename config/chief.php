@@ -88,6 +88,11 @@ return [
         // The backed enum implementing `\ChiefTools\SDK\Webhook\Outbound\Contracts\WebhookEventType` with the app's events
         'events' => null,
 
+        // How payloads are built: `object` sends the API resource the app passes as `data.object` (apps with a REST
+        // API), `graphql` sends the result of each event's GraphQL fragment as `data` (apps with a GraphQL API, see
+        // `\ChiefTools\SDK\Webhook\Outbound\Contracts\GraphQLWebhookEventType`), the test event's included
+        'payloads' => 'object',
+
         // The queue delivery jobs run on, null for the default queue
         'queue' => null,
 

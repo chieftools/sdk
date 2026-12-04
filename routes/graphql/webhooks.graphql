@@ -1,0 +1,441 @@
+#
+# The webhooks GraphQL API, for apps whose API is GraphQL. Apps opt in by importing this file after the SDK's schema:
+#
+#   #import ../../vendor/chieftools/sdk/routes/graphql/webhooks.graphql
+#
+# Reading needs the `{chief.webhooks.scope}:read` token scope, changes `{chief.webhooks.scope}:write` (see
+# `@webhookScope`). Web sessions have every scope. Apps that limit who manages webhooks define the `manageWebhooks` gate.
+#
+
+"Whether an endpoint receives events."
+enum WebhookEndpointStatus {
+    "Deliveries are sent."
+    ENABLED @enum(value: "enabled")
+
+    "Nothing is sent until the endpoint is enabled again."
+    DISABLED @enum(value: "disabled")
+}
+
+"Why an endpoint was disabled."
+enum WebhookEndpointDisabledReason {
+    "Someone disabled it."
+    MANUAL @enum(value: "manual")
+
+    "Every delivery failed for days, so it was disabled automatically."
+    FAILING @enum(value: "failing")
+}
+
+"Where a delivery of an event to an endpoint is."
+enum WebhookDeliveryStatus {
+    "Not delivered yet, an attempt is due or retried later."
+    PENDING @enum(value: "pending")
+
+    "The endpoint answered with a 2xx status."
+    SUCCEEDED @enum(value: "succeeded")
+
+    "Every attempt failed, no more are made unless someone resends it."
+    FAILED @enum(value: "failed")
+
+    "Not sent because the endpoint was disabled, it can still be resent."
+    CANCELLED @enum(value: "cancelled")
+}
+
+"Why an attempt got no usable response."
+enum WebhookAttemptError {
+    "The endpoint did not answer in time."
+    TIMEOUT @enum(value: "timeout")
+
+    "No connection could be made."
+    CONNECTION @enum(value: "connection")
+
+    "The URL resolved to an address that may not be called."
+    BLOCKED @enum(value: "blocked")
+
+    "The endpoint answered with a redirect, which is not followed."
+    REDIRECT @enum(value: "redirect")
+}
+
+"The time range of an endpoint's statistics."
+enum WebhookStatsRange {
+    "The last 24 hours, per hour."
+    LAST_24_HOURS @enum(value: "24h")
+
+    "The last 7 days, per 6 hours."
+    LAST_7_DAYS @enum(value: "7d")
+
+    "The last 30 days, per day."
+    LAST_30_DAYS @enum(value: "30d")
+}
+
+"An event endpoints can subscribe to."
+type WebhookEventType {
+    "The event type, as `type` in the payload and in an endpoint's `events`."
+    type: String!
+
+    "The heading the event is listed under when choosing events."
+    group: String!
+
+    "When the event is sent."
+    description: String!
+
+    """
+    The type in this schema the payload's `data` is a result of, null for events whose `data` is not built with GraphQL.
+    Query its fields with introspection, or generate types for it with your GraphQL tooling.
+    """
+    payloadType: String
+
+    """
+    The GraphQL fragment on `payloadType` whose result is the payload's `data`, null for events whose `data` is not built
+    with GraphQL. Together with this schema it describes exactly what the payload holds.
+    """
+    document: String
+}
+
+"A URL that receives the team's events as signed POST requests, following the Standard Webhooks specification."
+type WebhookEndpoint {
+    "The formatted ID of the endpoint."
+    id: ID! @rename(attribute: "formatted_id")
+
+    "The HTTPS URL that receives the events."
+    url: String!
+
+    "What the endpoint is for."
+    description: String
+
+    "The event types the endpoint receives, `*` for every event including types added later."
+    events: [String!]!
+
+    "Whether the endpoint receives every event, including types added later."
+    receivesAllEvents: Boolean! @method(name: "receivesAllEvents")
+
+    "Whether deliveries are sent."
+    status: WebhookEndpointStatus!
+
+    "Why the endpoint was disabled, null while it is enabled."
+    disabledReason: WebhookEndpointDisabledReason @rename(attribute: "disabled_reason")
+
+    "When the endpoint was disabled, null while it is enabled."
+    disabledAt: DateTimeTz @rename(attribute: "disabled_at")
+
+    "Since when every delivery failed, null while deliveries succeed. The endpoint is disabled after days of failures."
+    failingSince: DateTimeTz @rename(attribute: "failing_since")
+
+    "Until when the secret from before the last rotation still signs deliveries next to the current one, null when only one secret signs."
+    previousSecretExpiresAt: DateTimeTz @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\EndpointFields@previousSecretExpiresAt")
+
+    """
+    The signing secret the deliveries are signed with. Store it with your other secrets.
+
+    Needs the write scope, so only ask for it when you need it.
+    """
+    secret: String! @webhookScope(access: "write")
+
+    "Statistics of the endpoint's delivery attempts over a time range."
+    stats(
+        "The time range."
+        range: WebhookStatsRange = LAST_24_HOURS
+    ): WebhookEndpointStats! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\EndpointFields@stats")
+
+    "The endpoint's deliveries, newest first."
+    deliveries(
+        "Only deliveries with this status."
+        status: WebhookDeliveryStatus
+
+        "Only deliveries of this event type."
+        eventType: String
+    ): [WebhookDelivery!]! @paginate(defaultCount: 25, maxCount: 100, builder: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\EndpointFields@deliveries")
+
+    "When the endpoint was added."
+    createdAt: DateTimeTz! @rename(attribute: "created_at")
+
+    "When the endpoint was last changed."
+    updatedAt: DateTimeTz! @rename(attribute: "updated_at")
+}
+
+"Statistics of an endpoint's delivery attempts over a time range."
+type WebhookEndpointStats {
+    "Attempts made in the range, resends included."
+    attempts: Int!
+
+    "Attempts the endpoint answered with a 2xx status."
+    succeeded: Int!
+
+    "Attempts that failed."
+    failed: Int!
+
+    "The share of attempts that succeeded in percent, null without attempts."
+    successRate: Float
+
+    "The average response time in milliseconds of attempts that got a response, null without any."
+    averageMs: Int
+
+    "The range per bucket, from old to new, empty buckets included."
+    buckets: [WebhookStatsBucket!]!
+}
+
+"One time bucket of an endpoint's statistics."
+type WebhookStatsBucket {
+    "When the bucket starts."
+    startsAt: DateTimeTz!
+
+    "Attempts made in the bucket."
+    attempts: Int!
+
+    "Attempts that succeeded."
+    succeeded: Int!
+
+    "Attempts that failed."
+    failed: Int!
+
+    "The average response time in milliseconds, null without responses."
+    averageMs: Int
+
+    "The slowest response time in milliseconds, null without responses."
+    maxMs: Int
+}
+
+"An event that happened, with the payload every endpoint that receives it is sent."
+type WebhookEvent {
+    "The formatted ID of the event, the same as `id` in the payload and the `webhook-id` header."
+    id: ID! @rename(attribute: "formatted_id")
+
+    "The event type."
+    type: String!
+
+    "The version of the payload format."
+    apiVersion: String! @rename(attribute: "api_version")
+
+    "The body every delivery of the event sends."
+    payload: JSON! @method(name: "decodedPayload")
+
+    "The event's deliveries, one per endpoint that received it."
+    deliveries: [WebhookDelivery!]! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\EventFields@deliveries")
+
+    "When the event happened."
+    createdAt: DateTimeTz! @rename(attribute: "created_at")
+}
+
+"The delivery of an event to an endpoint, with every attempt to send it."
+type WebhookDelivery {
+    "The formatted ID of the delivery."
+    id: ID! @rename(attribute: "formatted_id")
+
+    "The endpoint it is sent to."
+    endpoint: WebhookEndpoint! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\DeliveryFields@endpoint")
+
+    "The event it sends."
+    event: WebhookEvent! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\DeliveryFields@event")
+
+    "Where the delivery is."
+    status: WebhookDeliveryStatus!
+
+    "Attempts made so far, resends included."
+    attempts: Int!
+
+    "When the next automatic attempt is due, null when none is scheduled."
+    nextAttemptAt: DateTimeTz @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\DeliveryFields@nextAttemptAt")
+
+    "When the last attempt was made, null before the first."
+    lastAttemptedAt: DateTimeTz @rename(attribute: "last_attempted_at")
+
+    "The HTTP status of the last response, null before the first attempt or when no response came."
+    lastResponseStatus: Int @rename(attribute: "last_response_status")
+
+    "Every attempt with its request and response, oldest first."
+    attemptLog: [WebhookAttempt!]! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\DeliveryFields@attemptLog")
+
+    "When the delivery was created."
+    createdAt: DateTimeTz! @rename(attribute: "created_at")
+}
+
+"One attempt to send a delivery."
+type WebhookAttempt {
+    "The number of the attempt within its delivery, from 1."
+    number: Int!
+
+    "Whether someone resent it, instead of an automatic attempt."
+    manual: Boolean!
+
+    "Whether the endpoint answered with a 2xx status in time."
+    succeeded: Boolean!
+
+    "When the request was sent."
+    attemptedAt: DateTimeTz! @rename(attribute: "attempted_at")
+
+    "How long the request took in milliseconds, null when it could not be sent."
+    durationMs: Int @rename(attribute: "duration_ms")
+
+    "Why the attempt failed without a usable response, null when a response came."
+    error: WebhookAttemptError
+
+    "What went wrong, for people."
+    errorMessage: String @rename(attribute: "error_message")
+
+    "The headers of the request, signature included. The body is the event's payload."
+    requestHeaders: JSON! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\AttemptFields@requestHeaders")
+
+    "The endpoint's response, null when none came."
+    response: WebhookAttemptResponse @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\AttemptFields@response")
+}
+
+"The response an endpoint gave to an attempt."
+type WebhookAttemptResponse {
+    "The HTTP status."
+    status: Int!
+
+    "The response headers."
+    headers: JSON!
+
+    "The start of the response body, null for a compressed body that could not be read."
+    body: String
+
+    "Whether the body was cut off at the kept size."
+    truncated: Boolean!
+}
+
+"The `data` of the test event sent from the dashboard, in apps whose payloads are built with GraphQL."
+type WebhookTestEvent {
+    "The endpoint the test event was sent to."
+    endpoint: WebhookEndpoint!
+}
+
+extend type Team {
+    "The team's webhook endpoints, oldest first."
+    webhookEndpoints: [WebhookEndpoint!]! @guard @webhookScope(access: "read") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\TeamFields@endpoints")
+
+    "One of the team's webhook endpoints, by its ID."
+    webhookEndpoint(
+        "The formatted ID of the endpoint."
+        id: ID!
+    ): WebhookEndpoint @guard @webhookScope(access: "read") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\TeamFields@endpoint")
+
+    "How many webhook endpoints the team's plan includes, -1 for no limit and 0 when webhooks are not included."
+    webhookEndpointsLimit: Int! @guard @webhookScope(access: "read") @method(name: "webhookEndpointsLimit")
+
+    "The team's webhook events, newest first. Events are kept for the retention period."
+    webhookEvents(
+        "Only events of this type."
+        type: String
+    ): [WebhookEvent!]! @guard @webhookScope(access: "read") @paginate(defaultCount: 25, maxCount: 100, builder: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\TeamFields@events")
+
+    "One of the team's webhook events, by its ID."
+    webhookEvent(
+        "The formatted ID of the event."
+        id: ID!
+    ): WebhookEvent @guard @webhookScope(access: "read") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\TeamFields@event")
+
+    "One of the team's webhook deliveries, by its ID."
+    webhookDelivery(
+        "The formatted ID of the delivery."
+        id: ID!
+    ): WebhookDelivery @guard @webhookScope(access: "read") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\TeamFields@delivery")
+}
+
+extend type Query {
+    "The events webhook endpoints can subscribe to."
+    webhookEventTypes: [WebhookEventType!]! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\EventTypes")
+
+    "How long webhook events and deliveries are kept, in days."
+    webhookRetentionDays: Int! @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Resolvers\\Settings@retentionDays")
+}
+
+input WebhookEndpointCreateInput {
+    "The HTTPS URL that receives the events, reachable from the internet."
+    url: String!
+
+    "What the endpoint is for."
+    description: String
+
+    "The event types the endpoint receives, `*` for every event including types added later."
+    events: [String!]!
+}
+
+input WebhookEndpointUpdateInput {
+    "The formatted ID of the endpoint."
+    id: ID!
+
+    "The HTTPS URL that receives the events, reachable from the internet."
+    url: String!
+
+    "What the endpoint is for."
+    description: String
+
+    "The event types the endpoint receives, `*` for every event including types added later."
+    events: [String!]!
+}
+
+input WebhookEndpointInput {
+    "The formatted ID of the endpoint."
+    id: ID!
+}
+
+input WebhookEndpointRotateSecretInput {
+    "The formatted ID of the endpoint."
+    id: ID!
+
+    """
+    Rotate even when the secret from before the previous rotation still signs, which stops that secret right away.
+    Without it such a rotation is refused, so a receiver that still uses it is not cut off by surprise.
+    """
+    replacePrevious: Boolean = false
+}
+
+input WebhookDeliveryResendInput {
+    "The formatted ID of the delivery."
+    id: ID!
+}
+
+input WebhookEventResendInput {
+    "The formatted ID of the event."
+    id: ID!
+
+    "The formatted ID of the endpoint to send the event to, which does not have to be subscribed to it."
+    endpointId: ID!
+}
+
+"The result of a mutation on a webhook endpoint."
+type WebhookEndpointPayload implements MutationPayload {
+    "The endpoint, null when the mutation failed."
+    endpoint: WebhookEndpoint
+
+    "Information about the status of the mutation."
+    status: MutationStatus!
+}
+
+"The result of a mutation that sends a delivery."
+type WebhookDeliveryPayload implements MutationPayload {
+    "The delivery, null when the mutation failed."
+    delivery: WebhookDelivery
+
+    "Information about the status of the mutation."
+    status: MutationStatus!
+}
+
+extend type Mutation {
+    "Add a webhook endpoint, within the team's plan limit. It gets a new signing secret."
+    webhookEndpointCreate(input: WebhookEndpointCreateInput!): WebhookEndpointPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\CreateEndpoint")
+
+    "Change the URL, description or events of a webhook endpoint."
+    webhookEndpointUpdate(input: WebhookEndpointUpdateInput!): WebhookEndpointPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\UpdateEndpoint")
+
+    "Delete a webhook endpoint and its deliveries, it stops receiving events right away."
+    webhookEndpointDelete(input: WebhookEndpointInput!): WebhookEndpointPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\DeleteEndpoint")
+
+    "Enable a disabled webhook endpoint, events are sent to it again."
+    webhookEndpointEnable(input: WebhookEndpointInput!): WebhookEndpointPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\EnableEndpoint")
+
+    "Disable a webhook endpoint: it receives nothing until enabled again and its pending deliveries are cancelled."
+    webhookEndpointDisable(input: WebhookEndpointInput!): WebhookEndpointPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\DisableEndpoint")
+
+    "Give a webhook endpoint a new signing secret. Deliveries are signed with both secrets for 24 hours."
+    webhookEndpointRotateSecret(input: WebhookEndpointRotateSecretInput!): WebhookEndpointPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\RotateSecret")
+
+    "Send a test event to an enabled webhook endpoint."
+    webhookEndpointSendTest(input: WebhookEndpointInput!): WebhookDeliveryPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\SendTestEvent")
+
+    "Send a delivery again, right away. Its automatic attempts keep their schedule."
+    webhookDeliveryResend(input: WebhookDeliveryResendInput!): WebhookDeliveryPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\ResendDelivery")
+
+    "Send an event to one of the team's endpoints, like one that was disabled when it happened."
+    webhookEventResend(input: WebhookEventResendInput!): WebhookDeliveryPayload! @guard @webhookScope(access: "write") @field(resolver: "ChiefTools\\SDK\\Webhook\\Outbound\\GraphQL\\Mutations\\ResendEvent")
+}

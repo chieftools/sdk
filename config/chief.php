@@ -96,6 +96,9 @@ return [
         // The queue delivery jobs run on, null for the default queue
         'queue' => null,
 
+        // The token scope prefix of the webhooks GraphQL API (`{scope}:read` and `{scope}:write`), `{chief.id}:webhooks` by default
+        'scope' => null,
+
         'api_version' => 'v1',
 
         // Defaults to "{App}-Webhooks/1.0"

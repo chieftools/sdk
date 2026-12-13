@@ -18,20 +18,8 @@ class UserPreferences extends QueryResolver
 
         $settings = collect();
 
-        foreach (User::getPreferences() as $key => [$name, $description, $icon, $default, $categoryKey]) {
-            $value       = $this->root->getPreference($key, -1);
-            $changed     = $value !== -1;
-            $category    = config("chief.preference_categories.{$categoryKey}");
-            $description = strip_tags($description);
-
-            // Make sure the category contains a key
-            $category['key'] = $categoryKey;
-
-            if ($value === -1) {
-                $value = $default;
-            }
-
-            $settings->push(compact('key', 'name', 'description', 'default', 'value', 'changed', 'icon', 'category'));
+        foreach (User::getPreferences() as $key => $definition) {
+            $settings->push(self::preference($this->root, $key, $definition));
         }
 
         if ($this->filled('only')) {
@@ -43,5 +31,23 @@ class UserPreferences extends QueryResolver
         }
 
         return $settings->all();
+    }
+
+    /** @param array{string, string, string, bool, string} $definition */
+    public static function preference(User $user, string $key, array $definition): array
+    {
+        [$name, $description, $icon, $default, $categoryKey] = $definition;
+
+        $value           = $user->getPreference($key, -1);
+        $changed         = $value !== -1;
+        $category        = config("chief.preference_categories.{$categoryKey}");
+        $category['key'] = $categoryKey;
+        $description     = strip_tags($description);
+
+        if (!$changed) {
+            $value = $default;
+        }
+
+        return compact('key', 'name', 'description', 'default', 'value', 'changed', 'icon', 'category');
     }
 }

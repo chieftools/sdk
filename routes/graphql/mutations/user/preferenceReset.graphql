@@ -1,6 +1,6 @@
 extend type Mutation {
-    "Reset a preference to it's default value."
-    preferenceReset(input: PreferenceResetInput!): PreferenceResetPayload! @guard @tokenScopes(scopes: ["profile"]) @field(resolver: "ChiefTools\\SDK\\GraphQL\\Mutations\\User\\Preference\\Reset")
+    "Reset a preference to its default value. Requires an authenticated web session."
+    preferenceReset(input: PreferenceResetInput!): PreferenceResetPayload! @guard @field(resolver: "ChiefTools\\SDK\\GraphQL\\Mutations\\User\\Preference\\Reset")
 }
 
 input PreferenceResetInput {

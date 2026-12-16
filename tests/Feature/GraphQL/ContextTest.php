@@ -6,6 +6,7 @@ use ChiefTools\SDK\Entities\Team;
 use ChiefTools\SDK\GraphQL\Context;
 use ChiefTools\SDK\Auth\ChiefRemoteAccessToken;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Nuwave\Lighthouse\Support\Contracts\SerializesContext;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -60,4 +61,23 @@ it('is not authenticated without a user or team', function () {
 
     expect($context->isAuthenticated())->toBeFalse()
         ->and($context->token())->toBeNull();
+});
+
+it('restores the current team of a serialized context from its slug', function () {
+    $user = createTeamContextUser();
+    createTeamContextTeam('amber-hill', $user);
+    $team = createTeamContextTeam('fern-valley', $user);
+
+    $request = request();
+    $request->setUserResolver(static fn () => $user);
+    $user->setCurrentTeam($team);
+
+    $serializer = app(SerializesContext::class);
+    $serialized = $serializer->serialize(new Context($request));
+    $restored   = $serializer->unserialize($serialized);
+
+    expect($serialized)->not->toContain(Team::class)
+        ->and($request->attributes->get('team_hint'))->toBe($team)
+        ->and($restored)->toBeInstanceOf(Context::class)
+        ->and($restored->team()?->slug)->toBe('fern-valley');
 });

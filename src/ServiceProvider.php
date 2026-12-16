@@ -24,6 +24,7 @@ use ChiefTools\SDK\GraphQL\ContextFactory;
 use ChiefTools\SDK\Socialite\ChiefProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Auth\Middleware\Authenticate;
+use ChiefTools\SDK\GraphQL\ContextSerializer;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Routing\Router as RoutingRouter;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -37,6 +38,7 @@ use Nuwave\Lighthouse\Support\Contracts\CreatesContext;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use ChiefTools\SDK\Scramble\WebhooksApiDefinitionMatcher;
+use Nuwave\Lighthouse\Support\Contracts\SerializesContext;
 use Illuminate\Database\Eloquent\MissingAttributeException;
 use ChiefTools\SDK\GraphQL\Listeners\BuildExtensionsResponse;
 use ChiefTools\SDK\Webhook\Outbound\Console as WebhookCommands;
@@ -326,6 +328,7 @@ class ServiceProvider extends IlluminateServiceProvider
     private function configureGraphQL(): void
     {
         $this->app->singleton(CreatesContext::class, ContextFactory::class);
+        $this->app->bind(SerializesContext::class, ContextSerializer::class);
 
         if (config('chief.graphql.subscriptions.enabled')) {
             Broadcast::channel('lighthouse-{id}-{time}', LighthouseSubscriptionChannel::class);

@@ -252,8 +252,29 @@ test('the modern shell renders translated public chrome and extension actions', 
 
     expect($html)
         ->toContain('data-test-language-action')
-        ->toContain('Zoeken of snel navigeren...')
+        ->toContain('aria-label="Zoeken"')
         ->toContain('Hoofdmenu openen of sluiten');
+});
+
+test('the modern shell only gives signed-in users the wide search', function () {
+    config([
+        'chief.shell.variant'         => 'modern',
+        'chief.shell.command_palette' => true,
+    ]);
+
+    $renderMenu = static fn (): string => view('chief::partial.menu', ['logoRedirect' => '/', 'menuItems' => []])->render();
+
+    expect($renderMenu())
+        ->toContain('aria-label="Search"')
+        ->not->toContain('Search or jump to...');
+
+    auth()->setUser(new User([
+        'name'  => 'Alex',
+        'email' => 'alex@example.com',
+    ]));
+
+    expect($renderMenu())
+        ->toContain('Search or jump to...');
 });
 
 test('the modern shell renders a guest theme selector when theme route exists', function () {

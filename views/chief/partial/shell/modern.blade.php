@@ -104,7 +104,15 @@
                 'flex items-center gap-1 self-center',
                 'md:ml-auto' => $fullwidthMenu,
             ])>
-                @if(config('chief.shell.command_palette'))
+                @if(config('chief.shell.command_palette') && auth()->guest())
+                    {{-- Guests have little to search for, so for them it is always an icon, the same as the theme selector next to it --}}
+                    <button type="button"
+                            class="grid size-9 cursor-pointer place-items-center rounded-lg text-fg-subtle transition hover:bg-surface-2 hover:text-fg"
+                            x-on:click="openPalette()"
+                            aria-label="{{ __('chief::ui.shell.search') }}">
+                        <i class="fad fa-fw fa-search text-sm"></i>
+                    </button>
+                @elseif(config('chief.shell.command_palette'))
                     <button type="button"
                             class="hidden h-8 min-w-52 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-2 px-2 text-xs text-fg-subtle transition hover:border-line-strong hover:bg-surface-3 hover:text-fg-muted lg:flex"
                             x-on:click="openPalette()">
@@ -134,7 +142,8 @@
                                     x-bind:aria-expanded="themeOpen.toString()"
                                     aria-haspopup="menu"
                                     aria-label="{{ __('chief::ui.shell.theme') }}">
-                                <i class="fad fa-fw text-sm" x-bind:class="resolvedTheme() === 'dark' ? 'fa-moon' : 'fa-sun-bright'"></i>
+                                {{-- The moon is only drawn in the faded layer of the icon, without this it is dimmer than the search icon --}}
+                                <i class="fad fa-fw text-sm [--fa-secondary-opacity:1]" x-bind:class="resolvedTheme() === 'dark' ? 'fa-moon' : 'fa-sun-bright'"></i>
                             </button>
 
                             <div x-cloak

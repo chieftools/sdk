@@ -72,6 +72,9 @@ function chiefShell() {
         accountOpen: false,
         teamOpen: false,
         themeOpen: false,
+        brandOpen: false,
+        brandCopy: {file: null, done: false},
+        brandCopyTimer: null,
         paletteOpen: false,
         paletteQuery: '',
         activeIndex: 0,
@@ -456,7 +459,60 @@ function chiefShell() {
             this.accountOpen = false;
             this.teamOpen = false;
             this.themeOpen = false;
+            this.brandOpen = false;
             this.closePalette();
+        },
+
+        openBrandMenu(event) {
+            // The browser has useful actions for a link too, such as opening it in a new tab
+            if (event.shiftKey || event.pointerType === 'touch') {
+                return;
+            }
+
+            event.preventDefault();
+            this.closePanels();
+            this.menuOpen = false;
+            this.resetBrandCopy();
+            this.brandOpen = true;
+
+            // Opened with the keyboard
+            if (event.button !== 2) {
+                this.focusFirstMenuItem(this.$refs.brandMenu);
+            }
+        },
+
+        async copyBrandFile(file, url) {
+            this.resetBrandCopy();
+
+            let done = false;
+
+            try {
+                // Safari only allows this during the click, so the clipboard gets a promise of the file
+                const svg = fetch(url).then(async response => {
+                    if (!response.ok) {
+                        throw new Error(`Could not load ${url}`);
+                    }
+
+                    return new Blob([await response.text()], {type: 'text/plain'});
+                });
+
+                await navigator.clipboard.write([new ClipboardItem({'text/plain': svg})]);
+                done = true;
+            } catch (error) {}
+
+            this.brandCopy = {file, done};
+            this.brandCopyTimer = setTimeout(() => {
+                this.resetBrandCopy();
+
+                if (done) {
+                    this.brandOpen = false;
+                }
+            }, 1500);
+        },
+
+        resetBrandCopy() {
+            clearTimeout(this.brandCopyTimer);
+            this.brandCopy = {file: null, done: false};
         },
 
         lockPageScroll(locked) {

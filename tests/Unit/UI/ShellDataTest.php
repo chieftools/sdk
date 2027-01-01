@@ -111,3 +111,29 @@ test('marketing pages get the minimal full width top bar', function () {
         ->and($data->fullwidthMenu)->toBeTrue()
         ->and($data->commandPaletteSearchUrl)->toBeNull();
 });
+
+test('public pages have a brand menu for the logo', function (array $viewData, bool $signedIn, bool $expected) {
+    if ($signedIn) {
+        signInWithTeam();
+    }
+
+    $html = view('chief::partial.menu', $viewData)->render();
+
+    expect(str_contains($html, 'x-on:contextmenu="openBrandMenu($event)"'))->toBe($expected)
+        ->and(str_contains($html, static_asset('icons/deploychief.svg')))->toBe($expected)
+        ->and(str_contains($html, static_asset('icons/deploychief_full.svg')))->toBe($expected)
+        ->and(str_contains($html, 'https://chief.app/branding/deploychief?ref=deploychief-logo'))->toBe($expected);
+})->with([
+    'visitor'                     => [[], false, true],
+    'visitor on a marketing page' => [['minimalMenu' => true], false, true],
+    'user on a marketing page'    => [['minimalMenu' => true], true, true],
+    'user in the app'             => [[], true, false],
+]);
+
+test('an app without an id has no brand menu', function () {
+    config(['chief.id' => null]);
+
+    expect(view('chief::partial.menu')->render())
+        ->toContain('data-chief-shell')
+        ->not->toContain('openBrandMenu');
+});

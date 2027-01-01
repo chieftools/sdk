@@ -534,11 +534,18 @@ function static_asset(?string $path = null): string
 {
     $url = 'https://static.assets.chief.tools';
 
-    if (!empty($path)) {
-        $url .= '/' . ltrim($path, '/');
+    if (empty($path)) {
+        return $url;
     }
 
-    return $url;
+    $path = ltrim($path, '/');
+
+    // Browsers keep these files for a year, raise the version when the icons change
+    if (str_starts_with($path, 'icons/')) {
+        $path .= '?v=2';
+    }
+
+    return "{$url}/{$path}";
 }
 
 /**

@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Route;
  *  - `fullwidthMenu`: a full width top bar
  *
  * @phpstan-type ShellApp array{id: mixed, name: mixed, short: mixed, icon: mixed, brandIcon: mixed, color: mixed, href: string, logoUrl: mixed, description: string, badge: mixed, target: mixed}
+ * @phpstan-type BrandMenu array{logoUrl: string, wordmarkUrl: string, assetsUrl: string}
  * @phpstan-type ThemeCommand array{theme: 'light'|'dark'|'system', label: string|array<array-key, mixed>, icon: string, description: string|array<array-key, mixed>}
  */
 final class ShellData
@@ -46,6 +47,7 @@ final class ShellData
      * @param \Illuminate\Support\Collection<int, array<string, mixed>>                    $contextCommands
      * @param \Illuminate\Support\Collection<int, ThemeCommand>                            $themeCommands
      * @param array{layout: string, label: string, icon: string, description: string}|null $layoutCommand
+     * @param BrandMenu|null                                                               $brandMenu
      */
     private function __construct(
         public readonly bool $minimalMenu,
@@ -74,6 +76,7 @@ final class ShellData
         public readonly ?array $layoutCommand,
         public readonly ?string $commandPaletteSearchUrl,
         public readonly ?string $themeUpdateUrl,
+        public readonly ?array $brandMenu,
     ) {}
 
     /**
@@ -183,6 +186,7 @@ final class ShellData
             themeUpdateUrl: Route::has('chief.shell.theme')
                 ? route('chief.shell.theme', ['theme' => '__theme__'], false)
                 : null,
+            brandMenu: self::brandMenu($minimalMenu, $tool['id']),
         );
     }
 
@@ -249,6 +253,7 @@ final class ShellData
             'layoutCommand'           => $this->layoutCommand,
             'commandPaletteSearchUrl' => $this->commandPaletteSearchUrl,
             'themeUpdateUrl'          => $this->themeUpdateUrl,
+            'brandMenu'               => $this->brandMenu,
         ];
     }
 
@@ -393,6 +398,25 @@ final class ShellData
                 'description' => __('chief::ui.shell.follow_device_appearance'),
             ],
         ]);
+    }
+
+    /**
+     * The menu behind a right click on the logo, for people who write about or link to the app. Only on public pages, in
+     * the app itself the logo is just a link and keeps the menu of the browser.
+     *
+     * @return BrandMenu|null
+     */
+    private static function brandMenu(bool $minimalMenu, ?string $toolId): ?array
+    {
+        if (empty($toolId) || (!$minimalMenu && auth()->check())) {
+            return null;
+        }
+
+        return [
+            'logoUrl'     => static_asset("icons/{$toolId}.svg"),
+            'wordmarkUrl' => static_asset("icons/{$toolId}_full.svg"),
+            'assetsUrl'   => chief_site_url("branding/{$toolId}", "{$toolId}-logo"),
+        ];
     }
 
     /**

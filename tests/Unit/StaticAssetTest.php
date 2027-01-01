@@ -5,7 +5,7 @@ it('returns the host of the CDN without a path', function () {
 });
 
 it('adds a version to icons', function (string $path) {
-    expect(static_asset($path))->toBe('https://static.assets.chief.tools/icons/tny.svg?v=2');
+    expect(static_asset($path))->toBe('https://static.assets.chief.tools/icons/tny.svg?v=3');
 })->with(['icons/tny.svg', '/icons/tny.svg']);
 
 it('does not add a version to other files', function () {
